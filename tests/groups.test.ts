@@ -64,6 +64,22 @@ describe("BananaSplit CLI", () => {
     }
   });
 
+  it("keeps to archived groups when the search needs a wider sweep", async () => {
+    const { calls, runtime } = harness((url, init) => {
+      if (init?.method !== undefined) return Response.json({ groupId: GROUP.id });
+      return Response.json({ items: url.searchParams.has("q") ? [] : [GROUP] });
+    });
+
+    expect(await runCli(["groups", "unarchive", "bon trip"], runtime)).toBe(0);
+    const [search, sweep, write] = calls;
+    expect(search!.url.searchParams.get("q")).toBe("bon trip");
+    expect(sweep!.url.searchParams.has("q")).toBe(false);
+    for (const lookup of [search, sweep]) {
+      expect(lookup!.url.searchParams.get("filter")).toBe("archived");
+    }
+    expect(write!.url.pathname).toBe(`/base/groups/${GROUP.id}/preferences`);
+  });
+
   it("says where to look when no archived group matches", async () => {
     const { calls, runtime, stderr } = harness(Response.json({ items: [] }));
 
