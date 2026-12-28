@@ -90,21 +90,26 @@ function lookups(runtime: AuthRuntime, env: Environment) {
     cache.set(key, pending);
     return pending;
   };
-  const load = async (collection: string, search: string | undefined) => {
+  const load = async (
+    collection: string,
+    search: string | undefined,
+    filter?: string,
+  ) => {
     const body = await get(
       collection,
-      new URLSearchParams(
-        search === undefined
+      new URLSearchParams({
+        ...(search === undefined
           ? { l: SWEEP_LIMIT }
-          : { q: search, l: LOOKUP_LIMIT },
-      ),
+          : { q: search, l: LOOKUP_LIMIT }),
+        ...(filter === undefined ? {} : { filter }),
+      }),
     );
     return asArray(asRecord(body).items);
   };
 
   const lists: Record<
     ReferenceKind,
-    (search: string | undefined) => Promise<Candidate[]>
+    (search: string | undefined, archived?: boolean) => Promise<Candidate[]>
   > = {
     // The currency list takes no query parameters, so it is fetched whole and
     // the same list answers every currency name in the run.
@@ -117,10 +122,10 @@ function lookups(runtime: AuthRuntime, env: Environment) {
           }),
         ),
       ),
-    group: (search) =>
-      once(`group:${search ?? ""}`, async () =>
+    group: (search, archived) =>
+      once(`group:${archived ? "archived" : ""}:${search ?? ""}`, async () =>
         collect(
-          (await load("/groups", search)).map((value) => {
+          (await load("/groups", search, archived ? "archived" : undefined)).map((value) => {
             const group = asRecord(value);
             return candidate(group.id, group.name);
           }),
@@ -255,11 +260,19 @@ export async function resolveReferences(
       const value = reference.value;
       const search =
         (names.get(reference.kind)?.size ?? 0) > 1 ? undefined : value;
-      id = pick(await lists[reference.kind](search), reference, value);
+      id = pick(
+        await lists[reference.kind](search, reference.archived),
+        reference,
+        value,
+      );
       if (id === undefined && search !== undefined) {
         // The server's search and this one disagree — a middle-of-the-name
         // match. Sweep a wide page before giving up.
-        id = pick(await lists[reference.kind](undefined), reference, value);
+        id = pick(
+          await lists[reference.kind](undefined, reference.archived),
+          reference,
+          value,
+        );
       }
       if (id === undefined && reference.kind === "user") {
         // Friend rows carry a name and no login. `/users/search` matches a
@@ -268,8 +281,8 @@ export async function resolveReferences(
       }
       if (id === undefined) {
         throw usageFailure(
-          `No ${reference.kind} matches ${JSON.stringify(value)}. Find it with ${
-            HINTS[reference.kind]
+          `No ${reference.archived ? "archived " : ""}${reference.kind} matches ${JSON.stringify(value)}. Find it with ${
+            reference.archived ? "banana groups --archived --search" : HINTS[reference.kind]
           } ${JSON.stringify(value)}.`,
         );
       }

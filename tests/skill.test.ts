@@ -651,6 +651,8 @@ describe("the skill stays in step with the CLI", () => {
     ["groups", "get"],
     ["groups", "members"],
     ["groups", "activities"],
+    ["groups", "pin"],
+    ["groups", "archive"],
     ["friends", "list"],
     ["currencies", "list"],
     ["me"],
