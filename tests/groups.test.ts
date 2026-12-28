@@ -31,6 +31,63 @@ describe("BananaSplit CLI", () => {
     });
   });
 
+  it("pins and archives a group by name, for the caller's own list", async () => {
+    for (const [command, body] of [
+      ["pin", { pinned: true }],
+      ["unpin", { pinned: false }],
+      ["archive", { archived: true }],
+      ["unarchive", { archived: false }],
+    ] as const) {
+      const { calls, runtime, stdout } = harness((url, init) =>
+        lookup(url, init) ??
+        Response.json({
+          groupId: GROUP.id,
+          pinnedAt: command === "pin" ? "2026-12-28T10:00:00.000Z" : null,
+          archivedAt: command === "archive" ? "2026-12-28T10:00:00.000Z" : null,
+        }),
+      );
+
+      expect(await runCli(["--json", "groups", command, "Lisbon"], runtime)).toBe(0);
+      // Archived groups are only listed when asked for.
+      expect(calls[0].url.searchParams.get("filter")).toBe(
+        command === "unarchive" ? "archived" : null,
+      );
+      const write = calls.at(-1)!;
+      expect(write.init?.method).toBe("PUT");
+      expect(write.url.pathname).toBe(`/base/groups/${GROUP.id}/preferences`);
+      expect(JSON.parse(String(write.init?.body))).toEqual(body);
+      expect(JSON.parse(stdout.join(""))).toEqual({
+        groupId: GROUP.id,
+        pinned: command === "pin",
+        archived: command === "archive",
+      });
+    }
+  });
+
+  it("keeps to archived groups when the search needs a wider sweep", async () => {
+    const { calls, runtime } = harness((url, init) => {
+      if (init?.method !== undefined) return Response.json({ groupId: GROUP.id });
+      return Response.json({ items: url.searchParams.has("q") ? [] : [GROUP] });
+    });
+
+    expect(await runCli(["groups", "unarchive", "bon trip"], runtime)).toBe(0);
+    const [search, sweep, write] = calls;
+    expect(search!.url.searchParams.get("q")).toBe("bon trip");
+    expect(sweep!.url.searchParams.has("q")).toBe(false);
+    for (const lookup of [search, sweep]) {
+      expect(lookup!.url.searchParams.get("filter")).toBe("archived");
+    }
+    expect(write!.url.pathname).toBe(`/base/groups/${GROUP.id}/preferences`);
+  });
+
+  it("says where to look when no archived group matches", async () => {
+    const { calls, runtime, stderr } = harness(Response.json({ items: [] }));
+
+    expect(await runCli(["groups", "unarchive", "Porto"], runtime)).toBe(2);
+    expect(stderr.join("")).toContain("No archived group matches");
+    expect(calls.every((call) => call.init?.method === undefined)).toBe(true);
+  });
+
   it("limits the default group page to keep output navigable", async () => {
     const { calls, runtime } = harness(
       Response.json({ items: [], hasMore: false, nextCursor: null }),

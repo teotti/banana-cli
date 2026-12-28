@@ -88,6 +88,8 @@ const ROOT_HELP = helpText({
         ["groups get <group>", "Show a group"],
         ["groups members <group>", "List group members"],
         ["groups activities <group>", "List group activities"],
+        ["groups pin|unpin <group>", "Pin a group, or unpin it"],
+        ["groups archive|unarchive <group>", "Archive a group, or bring it back"],
         ["friends [list]", "List friends"],
         ["currencies [list]", "List currencies"],
       ],

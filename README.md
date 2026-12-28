@@ -231,6 +231,16 @@ same options to retrieve the next page. JSON output includes `items`, `hasMore`,
 `nextCursor`. Each item includes `share`, the current user's share amount,
 and `isRecurring`. Full splits are available through expense details.
 
+Pin or archive a group in your own list (both need Banana Gold):
+
+```sh
+banana groups pin "Lisbon trip"
+banana groups unpin "Lisbon trip"
+banana groups archive "Lisbon trip"
+banana groups list --archived
+banana groups unarchive "Lisbon trip"
+```
+
 Create groups, expenses, and payments without looking an id up first:
 
 ```sh

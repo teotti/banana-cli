@@ -32,7 +32,8 @@ import {
 } from "../types";
 
 const HELP = helpText({
-  summary: "Create groups and browse their members, balances and activity.",
+  summary:
+    "Create, pin and archive groups, and browse their members, balances and activity.",
   usage: ["banana groups [list] [flags]", "banana groups <command> [flags]"],
   commands: [
     ["list", "List your groups and their balances"],
@@ -40,6 +41,10 @@ const HELP = helpText({
     ["get <group>", "Show one group"],
     ["members <group>", "List the members of a group"],
     ["activities <group>", "List the expenses and payments in a group"],
+    ["pin <group>", "Keep a group at the top of your list"],
+    ["unpin <group>", "Stop pinning a group"],
+    ["archive <group>", "Hide a group from your list"],
+    ["unarchive <group>", "Bring an archived group back"],
   ],
   notes: [
     "`banana groups` on its own runs `banana groups list`.",
@@ -59,7 +64,7 @@ const LIST_HELP = helpText({
     ["--search TEXT", "Only groups whose name matches"],
     ["--limit N", `Groups to fetch (default: ${DEFAULT_LIST_LIMIT})`],
     ["--cursor CURSOR", "Continue from a cursor returned by a previous page"],
-    ["--archived", "Include archived groups"],
+    ["--archived", "Only your archived groups"],
     ["--sort balance|lastActivity", "Order the list"],
   ],
   notes: ["--search matches on the name, and combines with the other options."],
@@ -123,6 +128,65 @@ const ACTIVITIES_HELP = helpText({
     'banana groups activities Lisbon --search "dinner"',
   ],
 });
+
+/** Your own settings for a group; the other members see no change. */
+const PREFERENCES = {
+  pin: {
+    body: { pinned: true },
+    summary: "Keep a group at the top of your list.",
+    notes: ["Only your own list changes. Pinning needs Banana Gold."],
+  },
+  unpin: {
+    body: { pinned: false },
+    summary: "Stop pinning a group.",
+    notes: ["Only your own list changes."],
+  },
+  archive: {
+    body: { archived: true },
+    summary: "Hide a group from your list, keeping everything in it.",
+    notes: [
+      "Only your own list changes. Archiving needs Banana Gold, and a pinned\ngroup has to be unpinned first.",
+      "`banana groups list --archived` lists what you archived.",
+    ],
+  },
+  unarchive: {
+    body: { archived: false },
+    summary: "Bring an archived group back to your list.",
+    notes: ["The name is looked up among your archived groups."],
+  },
+} satisfies Record<
+  string,
+  { body: Record<string, boolean>; summary: string; notes: string[] }
+>;
+
+function parseGroupPreference(
+  command: keyof typeof PREFERENCES,
+  args: string[],
+): ParsedCommand {
+  const { body, summary, notes } = PREFERENCES[command];
+  const help = helpText({
+    summary,
+    usage: [`banana groups ${command} <group>`],
+    notes,
+    examples: [`banana groups ${command} "Lisbon trip"`],
+  });
+  if (wantsHelp(args)) return { kind: "help", text: help };
+  const { positionals } = parseOptions(args, {}, help);
+  requirePositionals(positionals, 1, help);
+  return {
+    kind: "request",
+    method: "PUT",
+    path: "/groups/:ref/preferences",
+    presentation: "group-preferences",
+    body,
+    references: [
+      {
+        ...groupReference(positionals[0]!),
+        ...(command === "unarchive" ? { archived: true } : {}),
+      },
+    ],
+  };
+}
 
 /** The `<group>` argument every group command takes: a name, prefix or id. */
 function groupReference(value: string): Reference {
@@ -303,6 +367,9 @@ export function parseGroups(args: string[]): ParsedCommand {
       references: [groupReference(positionals[0]!)],
     };
   }
+  if (command !== undefined && Object.hasOwn(PREFERENCES, command)) {
+    return parseGroupPreference(command as keyof typeof PREFERENCES, rest);
+  }
   throw usageFailure(`Unknown command: groups ${command}`, HELP);
 }
 
@@ -349,6 +416,15 @@ function cleanGroup(body: unknown) {
     defaultSplitType: group.defaultSplitType ?? null,
     useOptimalSettlement: group.useOptimalSettlement === true,
     memberBalanceVisibility: group.memberBalanceVisibility ?? null,
+  };
+}
+
+function cleanPreferences(body: unknown) {
+  const membership = asRecord(body);
+  return {
+    groupId: membership.groupId ?? null,
+    pinned: membership.pinnedAt != null,
+    archived: membership.archivedAt != null,
   };
 }
 
@@ -766,12 +842,27 @@ export const groupPresenters = {
     clean: cleanGroup,
     format: (body) => formatGroup(body, "Group created"),
   },
+  "group-preferences": {
+    clean: cleanPreferences,
+    format(body) {
+      const preferences = asRecord(body);
+      return section(
+        heading("Group updated"),
+        fields([
+          ["Pinned", yesNo(preferences.pinned)],
+          ["Archived", yesNo(preferences.archived)],
+          ["Group ID", display(preferences.groupId), true],
+        ]),
+      );
+    },
+  },
 } satisfies Record<
   | "group-list"
   | "group"
   | "friend-groups"
   | "members"
   | "activities"
-  | "group-created",
+  | "group-created"
+  | "group-preferences",
   Presenter
 >;

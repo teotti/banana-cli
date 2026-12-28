@@ -29,7 +29,8 @@ export type Presentation =
   | "payment-created"
   | "payment-restored"
   | "payments-created"
-  | "group-created";
+  | "group-created"
+  | "group-preferences";
 export type BrowserPresentation =
   | "balance-users"
   | "friend-list"
@@ -129,6 +130,8 @@ export type Reference = {
   flag: string;
   kind: ReferenceKind;
   value?: string;
+  /** Look among archived groups, which the plain listing leaves out. */
+  archived?: boolean;
 };
 
 export type RequestCommand = {

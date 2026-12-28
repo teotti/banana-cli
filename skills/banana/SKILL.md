@@ -121,6 +121,7 @@ show the names.
 | `banana groups [list]` | `--search TEXT --limit --cursor --archived --sort balance\|lastActivity` |
 | `banana groups create` | `--name --currency` required; `--description --member --type vacation\|roommates\|couple\|travel\|party\|other` |
 | `banana groups get\|members\|activities <group>` | activities takes `--search --limit --cursor --type all\|expenses\|payments\|recurring_expenses --sort date\|amount --direction asc\|desc` |
+| `banana groups pin\|unpin\|archive\|unarchive <group>` | your own list only; pinning and archiving need Banana Gold, and a pinned group is unpinned before archiving |
 | `banana friends [list]` | `--search TEXT --limit --cursor --sort balance\|lastActivity --filter all\|guests` |
 | `banana currencies [list]` | `--code EUR --search krona` — browsing only, writes take the code directly |
 | `banana me` / `login` / `logout` / `version` / `upgrade` | `banana -v` aliases `version`; `update` aliases `upgrade` |
